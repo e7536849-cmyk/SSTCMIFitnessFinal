@@ -2883,6 +2883,12 @@ def community_features():
                     st.write(f"**{requester_data.get('name', 'Unknown')}** (@{requester})")
                 with col2:
                     if st.button("✅ Accept", key=f"accept_{requester}"):
+                        # Initialize friends arrays if needed
+                        if 'friends' not in user_data:
+                            user_data['friends'] = []
+                        if 'friends' not in all_users[requester]:
+                            all_users[requester]['friends'] = []
+                        
                         user_data['friends'].append(requester)
                         user_data['friend_requests'].remove(requester)
 
@@ -2908,9 +2914,13 @@ def community_features():
                     st.error("You can't add yourself!")
                 elif new_friend in user_data.get('friends', []):
                     st.error("Already friends!")
-                elif new_friend in all_users[new_friend].get('friend_requests', []):
+                elif st.session_state.username in all_users[new_friend].get('friend_requests', []):
                     st.error("Request already sent!")
                 else:
+                    # Initialize friend_requests if it doesn't exist
+                    if 'friend_requests' not in all_users[new_friend]:
+                        all_users[new_friend]['friend_requests'] = []
+                    
                     # Add request to target user
                     all_users[new_friend]['friend_requests'].append(st.session_state.username)
                     save_users(all_users)
@@ -2963,9 +2973,12 @@ def community_features():
         st.write("## 👫 Groups")
         st.write("Create or join groups to workout together!")
 
-        # Initialize groups in session state if not exists
-        if 'all_groups' not in st.session_state:
-            st.session_state.all_groups = {}
+        # Load groups from database (using a special key)
+        if 'app_groups' not in st.session_state.users_data:
+            st.session_state.users_data['app_groups'] = {}
+            save_users(st.session_state.users_data)
+        
+        all_groups = st.session_state.users_data.get('app_groups', {})
 
         # Initialize user groups
         if 'groups' not in user_data:
@@ -2981,8 +2994,6 @@ def community_features():
             user_groups = user_data.get('groups', [])
 
             if user_groups:
-                all_groups = st.session_state.all_groups
-
                 for group_id in user_groups:
                     group = all_groups.get(group_id, {})
                     if group:
@@ -3040,7 +3051,9 @@ def community_features():
                                     )
 
                                     if st.button(f"Send Invite", key=f"send_{group_id}"):
-                                        all_users[invite_friend].setdefault('group_invites', []).append(group_id)
+                                        if 'group_invites' not in all_users[invite_friend]:
+                                            all_users[invite_friend]['group_invites'] = []
+                                        all_users[invite_friend]['group_invites'].append(group_id)
                                         save_users(all_users)
                                         st.success(f"Invite sent!")
                                         st.rerun()
@@ -3051,6 +3064,11 @@ def community_features():
                             if st.button(f"Leave Group", key=f"leave_{group_id}"):
                                 group['members'].remove(st.session_state.username)
                                 user_data['groups'].remove(group_id)
+                                
+                                # Save group changes to database
+                                st.session_state.users_data['app_groups'][group_id] = group
+                                save_users(st.session_state.users_data)
+                                
                                 update_user_data(user_data)
                                 st.rerun()
             else:
@@ -3085,7 +3103,10 @@ def community_features():
                         'total_points': 0
                     }
 
-                    st.session_state.all_groups[group_id] = new_group
+                    # Save to database
+                    st.session_state.users_data['app_groups'][group_id] = new_group
+                    save_users(st.session_state.users_data)
+                    
                     user_data['groups'].append(group_id)
                     update_user_data(user_data)
 
@@ -3102,7 +3123,7 @@ def community_features():
                 st.write("### 📬 Group Invitations")
 
                 for group_id in group_invites:
-                    group = st.session_state.all_groups.get(group_id, {})
+                    group = all_groups.get(group_id, {})
                     if group:
                         col1, col2, col3 = st.columns([3, 1, 1])
                         with col1:
@@ -3113,6 +3134,11 @@ def community_features():
                                     group['members'].append(st.session_state.username)
                                     user_data['groups'].append(group_id)
                                     user_data['group_invites'].remove(group_id)
+                                    
+                                    # Save group changes to database
+                                    st.session_state.users_data['app_groups'][group_id] = group
+                                    save_users(st.session_state.users_data)
+                                    
                                     update_user_data(user_data)
                                     st.success(f"Joined {group['name']}!")
                                     st.rerun()
